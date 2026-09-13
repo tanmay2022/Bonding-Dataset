@@ -1,0 +1,126 @@
+# ============================================================
+# Rana et al. (2026) bonding ANN reproduction
+# ============================================================
+
+seed: 42
+
+dataset:
+  file: data/bonding_stats_2.csv
+
+  features:
+    - Velocity
+    - Particle Temperature
+    - Substrate Temperature
+
+  targets:
+    - Bonded Area (mm^2)
+    - De-bonded Area (mm^2)
+    - Never Bonded Area (mm^2)
+
+  target_output_unit: um^2
+
+
+# ------------------------------------------------------------
+# Dataset split
+# ------------------------------------------------------------
+
+split:
+  train: 0.70
+  validation: 0.15
+  test: 0.15
+
+  shuffle: true
+  random_state: 42
+
+
+# ------------------------------------------------------------
+# Preprocessing
+# ------------------------------------------------------------
+
+preprocessing:
+  input:
+    method: StandardScaler
+
+  target:
+    method: MinMaxScaler
+
+
+# ------------------------------------------------------------
+# ANN
+# ------------------------------------------------------------
+
+model:
+  architecture:
+    - 3
+    - 256
+    - 128
+    - 64
+    - 32
+    - 3
+
+  hidden_activation: ReLU
+  output_activation: Linear
+
+  expected_parameters: 44835
+
+
+# ------------------------------------------------------------
+# Training
+# ------------------------------------------------------------
+
+training:
+
+  optimizer: Adam
+
+  learning_rate: 0.001
+
+  weight_decay: 0.00001
+
+  loss: MSE
+
+  batch_size: 32
+
+  max_epochs: 5000
+
+  early_stopping:
+    enabled: true
+    patience: 200
+    monitor: validation_loss
+
+
+# ------------------------------------------------------------
+# Hardware
+# ------------------------------------------------------------
+
+hardware:
+
+  device: cuda
+
+  precision: float32
+
+  mixed_precision: false
+
+
+# ------------------------------------------------------------
+# Critical velocity
+# ------------------------------------------------------------
+
+critical_velocity:
+
+  velocity_min: 300
+  velocity_max: 1000
+  velocity_step: 1
+
+  particle_temperature: 300
+  substrate_temperature: 300
+
+
+# ------------------------------------------------------------
+# SHAP
+# ------------------------------------------------------------
+
+shap:
+
+  background_samples: 100
+
+  explain_dataset: test
