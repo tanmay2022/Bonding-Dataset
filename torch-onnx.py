@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import torch.onnx
 
 from torch.utils.data import TensorDataset, DataLoader
 from sklearn.model_selection import train_test_split
@@ -293,6 +294,70 @@ model.load_state_dict(best_model_weights)
 print("\nBest validation loss:", best_loss)
 
 # =====================================================
+# Export trained model to ONNX
+# =====================================================
+
+class ONNXModel(nn.Module):
+
+    def __init__(self, model, X_scaler, y_scaler):
+
+        super().__init__()
+
+        self.network = model
+
+        self.register_buffer(
+            'X_mean',
+            torch.tensor(X_scaler.mean_, dtype=torch.float32)
+        )
+
+        self.register_buffer(
+            'X_scale',
+            torch.tensor(X_scaler.scale_, dtype=torch.float32)
+        )
+
+        self.register_buffer(
+            'y_mean',
+            torch.tensor(y_scaler.mean_, dtype=torch.float32)
+        )
+
+        self.register_buffer(
+            'y_scale',
+            torch.tensor(y_scaler.scale_, dtype=torch.float32)
+        )
+
+    def forward(self, x):
+
+        x = (x - self.X_mean) / self.X_scale
+
+        prediction = self.network(x)
+
+        prediction = prediction * self.y_scale + self.y_mean
+
+        return prediction
+
+
+onnx_model = ONNXModel(model, X_scaler, y_scaler)
+
+onnx_model.eval()
+
+dummy_input = torch.zeros(1, 3, dtype=torch.float32)
+
+torch.onnx.export(
+    onnx_model,
+    dummy_input,
+    'bonding_neural_network.onnx',
+    opset_version=17,
+    input_names=['input'],
+    output_names=['prediction'],
+    dynamic_axes={
+        'input': {0: 'batch_size'},
+        'prediction': {0: 'batch_size'}
+    }
+)
+
+print("ONNX model exported successfully!")
+
+# =====================================================
 # 13. Evaluate model
 # =====================================================
 
@@ -440,170 +505,5 @@ plt.show()
 # 17. Combined Area vs Velocity at Different
 #     Particle and Substrate Temperatures
 # =====================================================
-
-# Velocity range
-velocity_range = np.linspace(
-    data['Velocity'].min(),
-    data['Velocity'].max(),
-    200
-)
-
-# Select representative temperature levels
-particle_temp_levels = np.linspace(
-    data['Particle Temperature'].min(),
-    data['Particle Temperature'].max(),
-    4
-)
-
-substrate_temp_levels = np.linspace(
-    data['Substrate Temperature'].min(),
-    data['Substrate Temperature'].max(),
-    3
-)
-
-# Area names
-area_names = [
-    'Bonded Area',
-    'De-bonded Area',
-    'Never Bonded Area'
-]
-
-
-# -----------------------------------------------------
-# Prediction function
-# -----------------------------------------------------
-
-def predict_area(velocity, particle_temp, substrate_temp):
-
-    input_data = pd.DataFrame({
-
-        'Velocity': velocity,
-
-        'Particle Temperature': particle_temp,
-
-        'Substrate Temperature': substrate_temp
-
-    })
-
-    input_scaled = X_scaler.transform(input_data)
-
-    input_tensor = torch.tensor(
-        input_scaled,
-        dtype=torch.float32
-    )
-
-    model.eval()
-
-    with torch.no_grad():
-
-        prediction_scaled = model(input_tensor).numpy()
-
-    prediction = y_scaler.inverse_transform(
-        prediction_scaled
-    )
-
-    return prediction
-
-
-# -----------------------------------------------------
-# Combined plot
-# -----------------------------------------------------
-
-fig, axes = plt.subplots(
-    3, 3,
-    figsize=(18, 15),
-    sharex=True
-)
-
-for row, substrate_temp in enumerate(substrate_temp_levels):
-
-    for col, area_name in enumerate(area_names):
-
-        ax = axes[row, col]
-
-        for particle_temp in particle_temp_levels:
-
-            predictions = predict_area(
-
-                velocity_range,
-
-                particle_temp,
-
-                substrate_temp
-
-            )
-
-            ax.plot(
-
-                velocity_range,
-
-                predictions[:, col],
-
-                linewidth=2,
-
-                label=f'{particle_temp:.1f} °C'
-
-            )
-
-        ax.set_title(
-
-            f'{area_name}\n'
-            f'Substrate Temperature = {substrate_temp:.1f} °C',
-
-            fontsize=12
-
-        )
-
-        ax.set_xlabel(
-            'Velocity',
-            fontsize=11
-        )
-
-        ax.set_ylabel(
-            f'{area_name} (mm²)',
-            fontsize=11
-        )
-
-        ax.grid(
-            True,
-            linestyle='--',
-            alpha=0.5
-        )
-
-        ax.legend(
-            title='Particle Temperature',
-            fontsize=9
-        )
-
-
-# Overall figure title
-plt.suptitle(
-
-    'Combined Effect of Particle and Substrate Temperatures\n'
-    'on Area vs Velocity',
-
-    fontsize=17,
-    fontweight='bold',
-    y=1.02
-
-)
-
-plt.tight_layout()
-
-# Save high-resolution figure
-plt.savefig(
-
-    'Combined_Area_vs_Velocity.png',
-
-    dpi=300,
-
-    bbox_inches='tight'
-
-)
-
-plt.show()
-
-print(
-    "Combined Area vs Velocity plot saved successfully."
-)
+# moved to plot4monnx
 
